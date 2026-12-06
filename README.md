@@ -3,6 +3,8 @@
 
 This repository contains installer scripts and container configuration that make it simple to run **QiDi Studio** inside a lightweight Ubuntu 24.04 LTS container using **Distrobox** and **Podman**. The container approach protects you from library incompatibilities on rolling‑release distros such as CachyOS while still providing native GPU acceleration.
 
+On [FreeBSD](#freebsd), the installer runs the same Ubuntu 24.04 AppImage through Linuxulator with software rendering.
+
 ---
 
 ## Features
@@ -19,7 +21,7 @@ This repository contains installer scripts and container configuration that make
 
 ## Prerequisites
 
-Ensure your host system has the following installed:
+For the Linux installer, ensure your host system has the following installed:
 
 * **Podman** (Container Engine)
 * **Distrobox** (Container Integration Tool)
@@ -29,6 +31,8 @@ Ensure your host system has the following installed:
 ---
 
 ## Installation
+
+These steps cover Linux. See [FreeBSD](#freebsd) for host setup on that platform.
 
 1. **Clone the repository:**
 
@@ -63,9 +67,59 @@ Ensure your host system has the following installed:
 
 ---
 
+## FreeBSD
+
+Experimental support targets FreeBSD 15.1 or later on amd64. Linuxulator runs the extracted Ubuntu 24.04 AppImage in a dedicated Ubuntu chroot at `/compat/qidi-studio`. The desktop app uses X11 or Xwayland with Mesa software rendering. Allow several GiB for the Ubuntu packages and app.
+
+### Set up the host
+
+Run these commands as root from the repository. The setup enables the Linux ABI, allows unprivileged `chroot -n`, and installs the Ubuntu runtime packages.
+
+```sh
+pkg install debootstrap jq
+sh freebsd/setup.sh
+```
+
+The setup mounts the host's `/home` and `/tmp` inside Ubuntu so QiDi Studio can see your models, profiles, and X11 socket. If your home directory is elsewhere, mount it at the same absolute path inside the chroot before running the user installer and adjust the `/home` entry below.
+
+To keep this working after reboot, add `security.bsd.unprivileged_chroot=1` to `/etc/sysctl.conf` and add these mounts to `/etc/fstab` once.
+
+```fstab
+devfs      /compat/qidi-studio/dev      devfs      rw,late                       0 0
+tmpfs      /compat/qidi-studio/dev/shm  tmpfs      rw,late,size=1g,mode=1777      0 0
+fdescfs    /compat/qidi-studio/dev/fd   fdescfs    rw,late,linrdlnk               0 0
+linprocfs  /compat/qidi-studio/proc     linprocfs  rw,late                       0 0
+linsysfs   /compat/qidi-studio/sys      linsysfs   rw,late                       0 0
+/tmp       /compat/qidi-studio/tmp      nullfs     rw,late                       0 0
+/home      /compat/qidi-studio/home     nullfs     rw,late                       0 0
+```
+
+See the [FreeBSD Handbook's Linux binary compatibility chapter](https://docs.freebsd.org/en/books/handbook/linuxemu/) for more on these mounts.
+
+### Install, upgrade, and remove QiDi Studio
+
+Run these commands as your desktop user. After installation, open **QIDI Studio** from the application menu or run `~/.local/bin/qidi-studio-freebsd`.
+
+```sh
+./install.sh --check
+./install.sh
+```
+
+The Bash and Fish entry points both support `--check`, `--dry-run`, `--url URL`, `QIDI_URL`, `--log-file PATH`, `--non-interactive`, and `--uninstall` on FreeBSD. Use an amd64 Ubuntu 24.04 AppImage when supplying a URL.
+
+The Home tab and printer setup wizard rendered blank in testing on FreeBSD 15.1. You can open **Prepare** to enter the slicer workspace. To slice an existing 3MF project that already contains printer and filament settings, run this from the project directory under your home directory.
+
+```sh
+~/.local/bin/qidi-studio-freebsd --slice 1 --export-3mf sliced.3mf project.3mf
+```
+
+Close QiDi Studio before upgrading or removing it. Rerun `./install.sh` to upgrade, or use `./uninstall.sh` to remove the app and its desktop entry. The Ubuntu chroot stays available for reinstalling, and profiles in `~/.config/QIDIStudio` are kept by default.
+
+---
+
 ## Command-Line Options
 
-Use these flags when you want to validate a host, automate installs, or preselect the installer prompts.
+Use these flags on Linux when you want to validate a host, automate installs, or preselect the installer prompts.
 
 | Flag | Scope | Description |
 | :--- | :--- | :--- |
@@ -139,9 +193,10 @@ The Nvidia example assumes `nvidia-container-toolkit` and a CDI spec such as `/e
 
 | File | Purpose |
 | :--- | :--- |
-| `install.sh` | Default Bash installer for any Linux distro. |
+| `install.sh` | Default installer for Linux and FreeBSD. |
 | `install.fish` | Optional Fish-shell installer variant. |
-| `uninstall.sh` / `uninstall.fish` | Clean up containers, images, and desktop entries. |
+| `uninstall.sh` / `uninstall.fish` | Remove the installed app and its desktop integration. |
+| `freebsd/` | Ubuntu chroot setup, per-user installation, and the FreeBSD desktop launcher. |
 | `containerfile.amd`, `containerfile.intel`, `containerfile.nvidia` | Blueprints to build a local container image for AMD, Intel, or Nvidia hosts. |
 | `docker-compose.yml` | Configuration for running QiDi Studio via `podman compose` or `docker compose`. |
 
@@ -192,9 +247,9 @@ On first launch, the compose setup builds the selected image if needed, resolves
 
 QiDi Studio depends on specific library versions that can conflict on rolling‑release distros. Distrobox provides a stable Ubuntu environment while still presenting the app as native.
 
-### Is there a performance penalty?
+### Does the Linux container use GPU acceleration?
 
-No. The GPU is passed through directly via Mesa/DRI or the Nvidia stack, giving native performance in the 3D preview.
+The Linux container passes the GPU through via Mesa/DRI or the Nvidia stack when configured for hardware rendering.
 
 ### Where are my settings stored?
 

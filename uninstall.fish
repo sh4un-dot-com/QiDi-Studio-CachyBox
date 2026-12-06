@@ -1,4 +1,8 @@
-#!/usr/bin/fish
+#!/usr/bin/env fish
+
+if test (uname -s) = FreeBSD
+    exec /bin/sh (dirname (status filename))/freebsd/install.sh --uninstall $argv
+end
 
 set blue (set_color blue)
 set red (set_color red)

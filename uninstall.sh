@@ -1,4 +1,8 @@
-#!/bin/bash
+#!/usr/bin/env bash
+
+if [ "$(uname -s)" = FreeBSD ]; then
+    exec /bin/sh "$(dirname "$0")/freebsd/install.sh" --uninstall "$@"
+fi
 
 # --- Configuration & Colors ---
 BLUE='\033[0;34m'
